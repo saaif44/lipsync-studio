@@ -1,0 +1,30 @@
+# --- Virtualenvs (platform-specific; recreate per machine) ------------------
+.venv/
+venv/
+env/
+
+# --- Python caches ----------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# --- Model checkpoints (large; fetched by download_models.py) ---------------
+# 100MB+ each — GitHub rejects them. Run `python download_models.py` after clone.
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.part
+
+# --- Scratch / outputs ------------------------------------------------------
+temp/
+out/
+*_lipsync_out/
+
+# --- OS / editor cruft ------------------------------------------------------
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

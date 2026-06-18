@@ -1,0 +1,107 @@
+# =============================================================================
+# Quality tiers for LipSync Studio
+# -----------------------------------------------------------------------------
+# Each tier configures BOTH AI stages (voice cloning + lip regeneration) plus
+# the final ffmpeg assembly. Pick a tier with `--tier fast|normal|best|super`.
+#
+#   fast   -> instant previews. Runs on Mac (MPS/CPU). Lowest fidelity.
+#   normal -> good balance. Runs on Mac, slower. The everyday default.
+#   best   -> high fidelity. CUDA strongly recommended (use Google Colab).
+#   super  -> maximum fidelity + face restoration. CUDA required. Slow.
+#
+# Anything under `voice:` feeds stage 1, `lip:` feeds stage 2, `render:` feeds
+# the final mux. `requires_cuda` lets the pipeline warn before wasting time.
+# =============================================================================
+
+defaults: &defaults
+  # Shared knobs every tier inherits unless it overrides them.
+  audio_sample_rate: 24000      # Hz for the cloned voice (stage 1 output)
+  loudness_lufs: -16.0          # normalize audio 2 to this integrated loudness
+  face_pads: [0, 12, 0, 0]      # wav2lip-style mouth box padding: T R B L
+  temporal_smooth: true         # smooth mouth motion across frames
+  keep_intermediate: true       # keep audio2 + raw lip render for re-runs
+
+tiers:
+
+  fast:
+    <<: *defaults
+    label: "Fast (preview)"
+    requires_cuda: false
+    voice:
+      backend: f5tts            # in-browser/local, light
+      nfe_steps: 16             # fewer diffusion steps = faster, rougher
+      denoise: false
+    lip:
+      backend: wav2lip          # classic, lightest
+      checkpoint: wav2lip       # non-GAN = fastest
+      face_resolution: 96
+      face_restore: none
+      batch_size: 16
+    render:
+      crf: 23
+      preset: veryfast
+      scale: source             # keep input resolution
+
+  normal:
+    <<: *defaults
+    label: "Normal (balanced)"
+    requires_cuda: false
+    voice:
+      backend: f5tts
+      nfe_steps: 32
+      denoise: true
+    lip:
+      backend: wav2lip
+      checkpoint: wav2lip_gan   # GAN = sharper mouth
+      face_resolution: 96
+      face_restore: gfpgan      # light face cleanup
+      face_restore_strength: 0.5
+      batch_size: 8
+    render:
+      crf: 20
+      preset: medium
+      scale: source
+
+  best:
+    <<: *defaults
+    label: "Best (high fidelity)"
+    requires_cuda: true
+    audio_sample_rate: 24000
+    voice:
+      backend: xtts             # richer timbre, multilingual
+      temperature: 0.65
+      denoise: true
+    lip:
+      backend: musetalk         # near-photoreal, needs CUDA
+      face_resolution: 256
+      face_restore: gfpgan
+      face_restore_strength: 0.8
+      batch_size: 8
+    render:
+      crf: 18
+      preset: slow
+      scale: source
+
+  super:
+    <<: *defaults
+    label: "Super (maximum)"
+    requires_cuda: true
+    audio_sample_rate: 48000
+    loudness_lufs: -14.0
+    voice:
+      backend: xtts
+      temperature: 0.6
+      denoise: true
+      post_eq: true             # gentle EQ + de-ess after synthesis
+    lip:
+      backend: latentsync       # SOTA temporal consistency
+      fallback: musetalk        # if latentsync unavailable
+      face_resolution: 512
+      face_restore: codeformer  # strongest restoration
+      face_restore_strength: 0.9
+      composite_back: true      # paste hi-res face onto original full frame
+      batch_size: 4
+    render:
+      crf: 16
+      preset: slower
+      scale: source

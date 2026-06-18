@@ -1,0 +1,19 @@
+# --- Core (always needed) ---------------------------------------------------
+pyyaml>=6.0
+
+# --- Stage 1: voice cloning (install at least one) --------------------------
+# F5-TTS  : light, runs on Apple Silicon (MPS/CPU). Default for fast/normal.
+#   pip install f5-tts
+# XTTS v2 : richer timbre, multilingual. Used by best/super tiers.
+#   pip install TTS
+# RVC     : speech-to-speech voice conversion (optional).
+#   pip install rvc-python
+
+# --- Stage 2: lip regeneration ----------------------------------------------
+# Wav2Lip   : git clone https://github.com/Rudrabha/Wav2Lip  (set WAV2LIP_HOME)
+# MuseTalk  : CUDA; on Mac use scripts/colab_lipsync.ipynb
+# LatentSync: CUDA, high VRAM; use Colab on Mac
+# Face restore (optional): gfpgan / codeformer
+
+# torch is pulled in by the voice/lip backends. On Apple Silicon install the
+# MPS build from pytorch.org. ffmpeg must be on PATH (brew install ffmpeg).

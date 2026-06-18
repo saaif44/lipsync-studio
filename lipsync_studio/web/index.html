@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LipSync Studio</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2430; --line:#2a3441;
+    --text:#e6edf3; --muted:#8b949e; --accent:#5b8cff; --accent2:#7c5cff;
+    --ok:#3fb950; --warn:#d29922; --err:#f85149; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  header{display:flex;align-items:center;gap:14px;padding:16px 22px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(90deg,#11151c,#161b22)}
+  header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+  header .sub{color:var(--muted);font-size:12px}
+  .badge{margin-left:auto;font-size:12px;padding:5px 11px;border-radius:999px;
+    border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .badge.ok{color:var(--ok);border-color:#1f7a32}
+  .badge.err{color:var(--err);border-color:#7a2420}
+  main{max-width:880px;margin:0 auto;padding:22px;display:grid;gap:16px}
+  .card{background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--radius);padding:16px}
+  .card h2{margin:0 0 12px;font-size:13px;text-transform:uppercase;
+    letter-spacing:.6px;color:var(--muted);font-weight:600}
+  label{display:block;font-size:12px;color:var(--muted);margin:0 0 5px}
+  input[type=text],textarea,select{width:100%;background:var(--panel2);
+    color:var(--text);border:1px solid var(--line);border-radius:8px;
+    padding:9px 11px;font:inherit;outline:none}
+  input[type=text]:focus,textarea:focus,select:focus{border-color:var(--accent)}
+  textarea{resize:vertical;min-height:58px}
+  .row{display:flex;gap:10px;align-items:flex-end}
+  .row .grow{flex:1}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .opts{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:10px}
+  .opts label{display:flex;align-items:center;gap:7px;margin:0;color:var(--text)}
+  .modes{display:flex;gap:18px}
+  .modes label{display:flex;align-items:center;gap:7px;margin:0;color:var(--text)}
+  button{font:inherit;font-weight:600;border:1px solid var(--line);
+    background:var(--panel2);color:var(--text);padding:9px 16px;border-radius:8px;
+    cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:linear-gradient(90deg,var(--accent),var(--accent2));
+    border:none;color:#fff}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .btnrow{display:flex;gap:10px;align-items:center}
+  .spin{width:14px;height:14px;border:2px solid #ffffff55;border-top-color:#fff;
+    border-radius:50%;display:none;animation:r .8s linear infinite}
+  @keyframes r{to{transform:rotate(360deg)}}
+  #log{background:#0a0e14;border:1px solid var(--line);border-radius:8px;
+    padding:12px;height:240px;overflow:auto;font-family:ui-monospace,Menlo,monospace;
+    font-size:12.5px;white-space:pre-wrap}
+  .l-INFO{color:#9ecbff}.l-WARN{color:var(--warn)}.l-ERROR{color:var(--err)}
+  .l-DEBUG{color:var(--muted)}
+  .hint{color:var(--muted);font-size:11.5px;margin-top:6px}
+  small.req{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>LipSync Studio</h1>
+    <div class="sub">Voice clone + lip regeneration · talks to DaVinci Resolve</div>
+  </div>
+  <span id="conn" class="badge">Not connected</span>
+</header>
+
+<main>
+  <div class="card">
+    <h2>DaVinci Resolve</h2>
+    <div class="btnrow">
+      <button onclick="connect()">Connect</button>
+      <button onclick="pull()">Pull video + audio</button>
+      <span id="connmsg" class="hint"></span>
+    </div>
+    <div id="pulledAudio" class="hint" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Inputs</h2>
+    <label>Video clip <small class="req">(pull from Resolve, browse, or paste a path)</small></label>
+    <div class="row">
+      <div class="grow"><input id="video" type="text" placeholder="/path/to/clip.mov"></div>
+      <button type="button" onclick="openPicker('video','video')">Browse…</button>
+    </div>
+
+    <div style="height:14px"></div>
+    <label>Mode</label>
+    <div class="modes">
+      <label><input type="radio" name="mode" value="lip" checked onchange="syncMode()"> Lip-sync only — face follows an existing audio</label>
+      <label><input type="radio" name="mode" value="tts" onchange="syncMode()"> Voice clone — type a new line</label>
+      <label><input type="radio" name="mode" value="vc" onchange="syncMode()"> Voice conversion — use a take</label>
+    </div>
+
+    <div id="refBox" style="margin-top:12px;display:none">
+      <label>Reference voice — audio 1 <small class="req">(the voice tone to clone)</small></label>
+      <div class="row">
+        <div class="grow"><input id="ref" type="text" placeholder="/path/to/audio1.wav"></div>
+        <button type="button" onclick="openPicker('ref','audio')">Browse…</button>
+      </div>
+    </div>
+
+    <div id="ttsBox" style="margin-top:12px;display:none">
+      <label>New line to speak</label>
+      <textarea id="text" placeholder="Type the corrected line…"></textarea>
+    </div>
+    <div id="srcBox" style="margin-top:12px">
+      <label id="srcLabel">Audio to lip-sync to — audio 2</label>
+      <div class="row">
+        <div class="grow"><input id="source" type="text" placeholder="/path/to/audio2.wav"></div>
+        <button type="button" onclick="openPicker('source','audio')">Browse…</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Parameters</h2>
+    <div class="grid3">
+      <div>
+        <label>Quality tier</label>
+        <select id="tier">
+          <option value="fast">fast — preview</option>
+          <option value="normal" selected>normal — balanced</option>
+          <option value="best">best — high (GPU)</option>
+          <option value="super">super — max (GPU)</option>
+        </select>
+      </div>
+      <div>
+        <label>Lip backend</label>
+        <select id="lip">
+          <option value="auto" selected>auto (tier default)</option>
+          <option value="wav2lip">wav2lip</option>
+          <option value="musetalk">musetalk</option>
+          <option value="latentsync">latentsync</option>
+        </select>
+      </div>
+      <div>
+        <label>Face restore</label>
+        <select id="restore">
+          <option value="tier default" selected>tier default</option>
+          <option value="none">none</option>
+          <option value="gfpgan">gfpgan</option>
+          <option value="codeformer">codeformer</option>
+        </select>
+      </div>
+    </div>
+    <div class="opts">
+      <label><input id="fix_drift" type="checkbox"> Fix sample-rate drift</label>
+    </div>
+    <p class="hint">best / super need an NVIDIA GPU — on a Mac, run those on the Colab notebook.</p>
+  </div>
+
+  <div class="card">
+    <h2>Run</h2>
+    <div class="btnrow">
+      <button onclick="run(true)">Dry-run (plan)</button>
+      <button id="runBtn" class="primary" onclick="run(false)">
+        Run &amp; send to Resolve <span id="spin" class="spin"></span>
+      </button>
+    </div>
+    <div style="height:12px"></div>
+    <div id="log"></div>
+    <div id="result" style="margin-top:12px"></div>
+  </div>
+</main>
+
+<div id="picker" style="display:none;position:fixed;inset:0;background:#000a;z-index:50;
+     align-items:center;justify-content:center">
+  <div style="background:var(--panel);border:1px solid var(--line);border-radius:10px;
+       width:660px;max-width:92vw;max-height:80vh;display:flex;flex-direction:column;padding:14px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+      <strong>Select a file</strong>
+      <span id="pkKind" style="color:var(--muted);font-size:12px"></span>
+      <button style="margin-left:auto" onclick="pkClose()">✕ Close</button>
+    </div>
+    <div id="pkPath" class="hint" style="margin-bottom:8px;word-break:break-all"></div>
+    <div id="pkList" style="overflow:auto;border:1px solid var(--line);border-radius:8px;
+         background:var(--panel2);flex:1;min-height:240px"></div>
+  </div>
+</div>
+
+<script>
+let since = 0, polling = null;
+
+function syncMode(){
+  const m = document.querySelector('input[name=mode]:checked').value;
+  refBox.style.display = (m === 'tts' || m === 'vc') ? '' : 'none';
+  ttsBox.style.display = (m === 'tts') ? '' : 'none';
+  srcBox.style.display = (m === 'vc' || m === 'lip') ? '' : 'none';
+  srcLabel.textContent = (m === 'vc')
+    ? 'Source take to convert — audio 2'
+    : 'Audio to lip-sync to — audio 2';
+}
+function flash(btn){ const t = btn.textContent; btn.textContent = '✓ set'; setTimeout(() => btn.textContent = t, 800); }
+function renderAudio(list){
+  const box = document.getElementById('pulledAudio');
+  box.innerHTML = '';
+  if(!list || !list.length){ box.textContent = 'No audio clips found under that video clip.'; return; }
+  const head = document.createElement('div');
+  head.style = 'margin-bottom:6px';
+  head.textContent = 'Audio under this clip — assign each to a role:';
+  box.appendChild(head);
+  list.forEach(a => {
+    const has = !!a.path;
+    const row = document.createElement('div');
+    row.style = 'display:flex;gap:8px;align-items:center;margin:4px 0';
+    const lbl = document.createElement('span');
+    lbl.style = 'flex:1;color:' + (has ? 'var(--text)' : 'var(--warn)');
+    lbl.textContent = `A${a.track}: ${a.name || '(clip)'}`
+      + (has ? '' : '  — no file (Render in Place first)');
+    const b1 = document.createElement('button');
+    b1.textContent = '→ Reference (A1)'; b1.disabled = !has;
+    b1.onclick = () => { ref.value = a.path; flash(b1); };
+    const b2 = document.createElement('button');
+    b2.textContent = '→ Audio 2'; b2.disabled = !has;
+    b2.onclick = () => { source.value = a.path; flash(b2); };
+    row.append(lbl, b1, b2);
+    box.appendChild(row);
+  });
+}
+// ---- local file picker (server browses the real filesystem) ----
+let pkField = null, pkKindVal = 'any';
+function openPicker(field, kind){
+  pkField = field; pkKindVal = kind || 'any';
+  document.getElementById('pkKind').textContent = pkKindVal === 'any' ? '' : '(' + pkKindVal + ' files)';
+  picker.style.display = 'flex';
+  const cur = document.getElementById(field).value.trim();
+  pkBrowse(cur ? cur.replace(/[^\/]*$/, '') : '');   // start in the field's folder if set
+}
+function pkClose(){ picker.style.display = 'none'; pkField = null; }
+async function pkBrowse(dir){
+  const r = await post('/api/browse', {dir, kind: pkKindVal});
+  if(r.error){ append('ERROR', r.error); return; }
+  document.getElementById('pkPath').textContent = r.dir;
+  const list = document.getElementById('pkList');
+  list.innerHTML = '';
+  if(r.parent) list.appendChild(pkRow('⬆  ..', true, () => pkBrowse(r.parent)));
+  r.entries.forEach(e =>
+    list.appendChild(pkRow((e.is_dir ? '📁  ' : '📄  ') + e.name, e.is_dir,
+      () => e.is_dir ? pkBrowse(e.path) : pkPick(e.path))));
+  if(!r.entries.length){
+    const d = document.createElement('div');
+    d.className = 'hint'; d.style.padding = '10px';
+    d.textContent = '(no folders or matching files here)';
+    list.appendChild(d);
+  }
+}
+function pkRow(text, isDir, onclick){
+  const d = document.createElement('div');
+  d.textContent = text;
+  d.style = 'padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line)'
+    + (isDir ? ';color:var(--accent)' : '');
+  d.onmouseover = () => d.style.background = 'var(--line)';
+  d.onmouseout = () => d.style.background = '';
+  d.onclick = onclick;
+  return d;
+}
+function pkPick(path){
+  const el = document.getElementById(pkField);
+  if(el) el.value = path;
+  pkClose();
+}
+function showDownload(path){
+  const res = document.getElementById('result');
+  res.innerHTML = '';
+  const a = document.createElement('a');
+  a.href = '/api/download?path=' + encodeURIComponent(path);
+  a.setAttribute('download', '');
+  a.textContent = '⬇  Download final video';
+  a.style = 'display:inline-block;padding:9px 16px;border-radius:8px;font-weight:600;'
+    + 'background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff;text-decoration:none';
+  const p = document.createElement('div');
+  p.className = 'hint'; p.style.marginTop = '6px'; p.style.wordBreak = 'break-all';
+  p.textContent = path;
+  res.append(a, p);
+}
+function setBadge(text, cls){ conn.textContent = text; conn.className = 'badge ' + (cls||''); }
+function append(level, msg){
+  const d = document.createElement('div');
+  d.className = 'l-' + level; d.textContent = msg;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+async function post(path, body){
+  const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(body||{})});
+  return r.json();
+}
+async function connect(){
+  setBadge('Connecting…');
+  const r = await post('/api/connect');
+  if(r.error){ setBadge('Not connected','err'); connmsg.textContent = r.error; }
+  else { setBadge('Connected ✓','ok'); connmsg.textContent = r.status; }
+}
+async function pull(){
+  const r = await post('/api/pull');
+  if(r.error){ connmsg.textContent = r.error; append('ERROR', r.error); return; }
+  if(r.video){
+    video.value = r.video.path;
+    connmsg.textContent = `Pulled: ${r.video.name} @ ${r.video.fps} fps`;
+  }
+  renderAudio(r.audio);
+  // Sensible default: lowest audio track = reference (A1), next = audio 2.
+  // Only auto-assign clips that actually have a file on disk.
+  const withFile = (r.audio || []).filter(a => a.path);
+  if(withFile.length){
+    const sorted = withFile.sort((x,y) => x.track - y.track);
+    ref.value = sorted[0].path;
+    source.value = (sorted[1] || sorted[0]).path;
+  }
+}
+function poll(){
+  polling = setInterval(async () => {
+    const r = await fetch('/api/log?since=' + since).then(x=>x.json());
+    (r.lines||[]).forEach(l => append(l.level, l.msg));
+    since = r.total;
+    if(r.done && !r.running){
+      clearInterval(polling); polling = null;
+      runBtn.disabled = false; spin.style.display='none';
+      if(r.final) showDownload(r.final);
+    }
+  }, 400);
+}
+async function run(dry){
+  const mode = document.querySelector('input[name=mode]:checked').value;
+  if(!video.value.trim()){ append('ERROR','Need a video clip.'); return; }
+  if(mode === 'lip' && !source.value.trim()){
+    append('ERROR','Lip-sync mode needs an Audio 2 to sync to.'); return; }
+  if(mode !== 'lip' && !ref.value.trim()){
+    append('ERROR','Need a reference voice (audio 1).'); return; }
+  if(mode === 'tts' && !text.value.trim()){
+    append('ERROR','Type the new line for TTS mode.'); return; }
+  if(mode === 'vc' && !source.value.trim()){
+    append('ERROR','Voice conversion needs a source take (Audio 2).'); return; }
+  runBtn.disabled = true; spin.style.display = dry ? 'none' : 'inline-block';
+  document.getElementById('result').innerHTML = '';
+  const body = {
+    video: video.value, ref: ref.value,
+    mode: document.querySelector('input[name=mode]:checked').value,
+    text: text.value, source: source.value,
+    tier: tier.value, lip: lip.value, restore: restore.value,
+    fix_drift: fix_drift.checked, dry_run: dry
+  };
+  const r = await post('/api/run', body);
+  if(r.error){ append('ERROR', r.error); runBtn.disabled=false; spin.style.display='none'; return; }
+  if(!polling) poll();
+}
+syncMode();
+</script>
+</body>
+</html>
